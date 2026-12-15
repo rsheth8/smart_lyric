@@ -13,6 +13,16 @@ import { wordsAcrossSpan } from '../app/providers/formats/estimate.js';
 import { agentSides } from '../app/display.js';
 
 /**
+ * Real lyric files are copyrighted, so they stay out of git (.gitignore *.lrc).
+ * Tests that use one run when it sits at the repo root and skip otherwise.
+ */
+function localLrc(name) {
+  const url = new URL(`../${name}`, import.meta.url);
+  return fs.existsSync(url) ? fs.readFileSync(url, 'utf8') : null;
+}
+const needsLrc = (name) => (localLrc(name) ? {} : { skip: `${name} not present (gitignored lyric file)` });
+
+/**
  * Build a timeline from `[[start, end, 'text'], ...]`, using the SAME word
  * spread the LRC parser uses. That matters: `wordsAcrossSpan` onset-packs words
  * and parks the leftover on a held final word, which is exactly the signal
@@ -133,11 +143,8 @@ describe('deriveSections', () => {
     assert.deepEqual(deriveSections(null), []);
   });
 
-  test('sections are ordered and never overlap', () => {
-    const lrc = fs.readFileSync(
-      new URL('../Nirvana_Smells_Like_Teen_Spirit.lrc', import.meta.url),
-      'utf8'
-    );
+  test('sections are ordered and never overlap', needsLrc('Nirvana_Smells_Like_Teen_Spirit.lrc'), () => {
+    const lrc = localLrc('Nirvana_Smells_Like_Teen_Spirit.lrc');
     const sections = deriveSections(parseLRC(lrc));
     assert.ok(sections.length >= 4);
     for (let i = 0; i < sections.length; i++) {
@@ -146,19 +153,16 @@ describe('deriveSections', () => {
     }
   });
 
-  test('finds real structure in a real lyric file', () => {
-    const lrc = fs.readFileSync(
-      new URL('../Adele_Someone_Like_You.lrc', import.meta.url),
-      'utf8'
-    );
+  test('finds real structure in a real lyric file', needsLrc('Adele_Someone_Like_You.lrc'), () => {
+    const lrc = localLrc('Adele_Someone_Like_You.lrc');
     const parts = deriveSections(parseLRC(lrc)).map((s) => s.part);
     assert.equal(parts[0], 'Intro');
     assert.ok(parts.filter((p) => p === 'Chorus').length >= 2, 'found repeated choruses');
     assert.ok(parts.filter((p) => p === 'Verse').length >= 2, 'found verses');
   });
 
-  test('no section is a sliver', () => {
-    const lrc = fs.readFileSync(new URL('../Tum_Hi_Ho.lrc', import.meta.url), 'utf8');
+  test('no section is a sliver', needsLrc('Tum_Hi_Ho.lrc'), () => {
+    const lrc = localLrc('Tum_Hi_Ho.lrc');
     for (const s of deriveSections(parseLRC(lrc))) {
       assert.ok(s.end - s.start >= 5, `${s.part} spans only ${(s.end - s.start).toFixed(1)}s`);
     }
@@ -172,8 +176,8 @@ describe('resolveSections', () => {
     assert.deepEqual(resolveSections(tl), [{ part: 'Bridge', start: 0, end: 8 }]);
   });
 
-  test('falls back to derivation when none are authored', () => {
-    const lrc = fs.readFileSync(new URL('../Adele_Someone_Like_You.lrc', import.meta.url), 'utf8');
+  test('falls back to derivation when none are authored', needsLrc('Adele_Someone_Like_You.lrc'), () => {
+    const lrc = localLrc('Adele_Someone_Like_You.lrc');
     assert.ok(resolveSections(parseLRC(lrc)).length >= 4);
   });
 });

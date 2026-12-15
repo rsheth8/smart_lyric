@@ -10,9 +10,24 @@ public final class WordTimingPredictor: @unchecked Sendable {
     private let model: WordTimer?
 
     private init() {
+        model = Self.loadModel()
+    }
+
+    /// Finds the compiled model without trusting the generated
+    /// `WordTimer.urlOfModelInThisBundle`, which force-unwraps and crashes the
+    /// process (uncatchable by `try?`) when the bundle holds no `.mlmodelc`.
+    /// A missing model is not an error: callers fall back to `Estimate`.
+    private static func loadModel() -> WordTimer? {
+        var bundles = [Bundle(for: WordTimingPredictor.self), Bundle.main]
+        #if SWIFT_PACKAGE
+        bundles.insert(Bundle.module, at: 0)
+        #endif
+        guard let url = bundles.lazy.compactMap({
+            $0.url(forResource: "WordTimer", withExtension: "mlmodelc")
+        }).first else { return nil }
         let config = MLModelConfiguration()
         config.computeUnits = .all
-        model = try? WordTimer(configuration: config)
+        return try? WordTimer(contentsOf: url, configuration: config)
     }
 
     // MARK: - Public API

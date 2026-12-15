@@ -16,6 +16,9 @@ export function createSyncPublisher({ display, getMeta, getClock }) {
       position: clock?.now?.() ?? 0,
       isPlaying: clock?.isPlaying?.() ?? false,
       timeline: serializeTimeline(display.lines),
+      // Raw per-frame pulse, so the projector moves with the audio the main
+      // window hears (the overlay smooths it itself).
+      pulse: display.pulseEnabled ? display.pulseTarget : null,
     };
   }
 
