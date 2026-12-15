@@ -22,5 +22,6 @@ createSyncSubscriber((state) => {
     display.setLyrics({ lines: state.timeline, duration: state.timeline.at(-1)?.end ?? 0 });
   }
 
+  if (state.pulse) display.setExternalPulse(state.pulse);
   passive.push(state.position, state.isPlaying);
 });

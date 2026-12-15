@@ -83,6 +83,21 @@ export class Mic {
     return out;
   }
 
+  /**
+   * The newest `n` samples, oldest first, reusing one array (called every
+   * animation frame by the stage pulse). Null until that much has arrived.
+   */
+  latestFrame(n) {
+    const total = this.filled ? this.buffer.length : this.writeIndex;
+    if (!this._ctx || n > total) return null;
+    if (!this._frame || this._frame.length !== n) this._frame = new Float32Array(n);
+    const start = (this.writeIndex - n + this.buffer.length) % this.buffer.length;
+    const first = Math.min(n, this.buffer.length - start);
+    this._frame.set(this.buffer.subarray(start, start + first), 0);
+    if (first < n) this._frame.set(this.buffer.subarray(0, n - first), first);
+    return this._frame;
+  }
+
   /** Chronological PCM from the ring buffer (for vocal alignment). */
   getOrderedPcm() {
     return this._orderedBuffer();

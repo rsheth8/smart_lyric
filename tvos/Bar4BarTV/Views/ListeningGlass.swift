@@ -19,11 +19,15 @@ struct ListeningGlass: View {
 
   @State private var dominant: (r: Double, g: Double, b: Double)? = nil
   @State private var smoother = GlassSmoother()
+  @State private var pulseMeter = PulseMeter()
   @StateObject private var analyzer = AudioAnalyzer()
 
   var body: some View {
     GeometryReader { geo in
       let field = smoother.advance(computedField)
+      let pulse = pulseMeter.advance(
+        lines: lines, t: cueTime, active: playing && !reduceMotion
+      )
       let fieldRGB = GlassMath.field(dominant: dominant) ?? fieldFallbackRGB
       let fieldColor = Color(red: fieldRGB.r, green: fieldRGB.g, blue: fieldRGB.b)
       let eqBuilt = dominant.flatMap { dom in
@@ -39,7 +43,7 @@ struct ListeningGlass: View {
 
         // 2. Field ambient — hot radial bloom driven by artwork color; concert-bright
         RadialGradient(
-          colors: [fieldColor.opacity(0.82 * field.iris + 0.50 * field.cheer), .clear],
+          colors: [fieldColor.opacity(0.82 * field.iris + 0.50 * field.cheer + 0.12 * pulse.hit), .clear],
           center: .center,
           startRadius: 0,
           endRadius: max(geo.size.width, geo.size.height) * 1.05
@@ -67,7 +71,6 @@ struct ListeningGlass: View {
         // 6. EQ spectrum — 5 bands per side, bass→treble, cyan→violet
         Canvas { ctx, size in
           let f = field
-          let t = state.motionTime
 
           let nBands = 5
           let bW: CGFloat = size.width * 0.0055
@@ -76,8 +79,6 @@ struct ListeningGlass: View {
 
           // Bass is loudest and slowest; treble is quieter and quicker
           let scales: [Double] = [1.00, 0.82, 0.67, 0.53, 0.40]
-          let freqs:  [Double] = [0.09, 0.17, 0.27, 0.40, 0.57]
-          let phases: [Double] = [0.00, 1.30, 2.60, 3.90, 5.20]
 
           // Bass → treble: artwork accent gradient; cyan → violet fallback
           let bandColors: [Color] = (0..<nBands).map { b in
@@ -92,15 +93,18 @@ struct ListeningGlass: View {
             return Color(red: mix * 0.545, green: (1 - mix) * 0.929 + mix * 0.361, blue: (1 - mix) * 1.000 + mix * 0.965)
           }
 
-          // Use real FFT bands when analyzer has signal; sine simulation otherwise
+          // Real FFT bands when the analyzer has signal. Otherwise the meters
+          // follow the sung words (StagePulse): kicks on word starts, density
+          // as level, held notes as sustain. At rest they hold still.
           let hasSignal = analyzer.leftBands.max() ?? 0 > 0.04
+          let bands = pulse.meterBands
 
           func bandLevel(_ b: Int, base: Double, analyzerBands: [Float]) -> CGFloat {
             if hasSignal {
               return max(3, size.height * CGFloat(analyzerBands[b]))
             }
-            let wave = 0.72 + 0.28 * sin(t * freqs[b] + phases[b])
-            return max(3, size.height * CGFloat(base * wave * scales[b]))
+            let level = base * scales[b] * (0.45 + 0.75 * bands[b])
+            return max(3, size.height * CGFloat(level))
           }
 
           func drawBands(base: Double, startX: CGFloat, goRight: Bool,
@@ -223,6 +227,25 @@ struct ListeningGlass: View {
   private var fieldFallbackRGB: (r: Double, g: Double, b: Double) {
     // Deep concert violet — the default stage color when no artwork is present
     (r: 0x4A / 255.0, g: 0x10 / 255.0, b: 0x8A / 255.0)
+  }
+}
+
+// MARK: - Lyric pulse meter
+
+/// Smooths the lyric-driven StagePulse frame to frame. A plain class, like
+/// GlassSmoother, so advancing it inside `body` causes no extra invalidation.
+private final class PulseMeter {
+  private var pulse = StagePulse.zero
+  private var lastTime: Double?
+
+  /// Wall-clock timed, so the meters still settle to rest after a pause.
+  func advance(lines: [LyricLine], t: Double, active: Bool) -> StagePulse {
+    let now = ProcessInfo.processInfo.systemUptime
+    let dt = lastTime.map { max(0, now - $0) } ?? 0
+    lastTime = now
+    let target = active ? StagePulse.lyric(lines: lines, t: t) : .zero
+    pulse = pulse.smoothed(toward: target, dt: dt)
+    return pulse
   }
 }
 

@@ -113,6 +113,7 @@ import './mediums/musicVideo.js';
 import './mediums/vinyl.js';
 import './mediums/spotify.js';
 import './mediums/appleMusic.js';
+import { createPulseFeed } from './pulse-feed.js';
 
 // Spotify OAuth (browser) requires the 127.0.0.1 origin — it rejects "localhost",
 // and the PKCE verifier lives in this origin's sessionStorage, so the whole app
@@ -170,6 +171,9 @@ let pendingLyricsFile = null;
 let activeMic = null;
 let alignMic = null; // silent capture for Spotify/streaming vocal align
 let alignCaptureOwned = false;
+// The stage light listens to the local audio file, else to whichever capture
+// is already running for vocal alignment. It never opens a capture itself.
+display.setPulseFeed(createPulseFeed({ audioEl: audio, getMic: () => alignMic || activeMic }));
 let alignCaptureLabel = ''; // human name of the active capture source
 let alignCaptureKind = null; // 'loopback' | 'mic' | 'system' — which instrument we're on
 let alignTapAvailable = null; // a digital tap exists but isn't carrying audio
@@ -3276,6 +3280,14 @@ $('mode-exits')?.addEventListener('click', (e) => {
   if (!btn) return;
   exitOverlayMode(btn.dataset.exit);
 });
+const reactToMusic = $('react-to-music');
+if (reactToMusic) {
+  reactToMusic.checked = display.pulseEnabled;
+  reactToMusic.addEventListener('change', (e) => {
+    display.setPulseEnabled(e.target.checked);
+  });
+}
+
 $('practice-slow')?.addEventListener('change', (e) => {
   setPracticeSlow(e.target.checked);
 });

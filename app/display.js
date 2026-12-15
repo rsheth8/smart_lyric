@@ -7,6 +7,7 @@
 // timing the aligner didn't provide.
 
 import { lyricGapStateAt, vocalStateAt, instrumentalState } from './align.js';
+import { lyricPulse, smoothPulse, choosePulse, createAudioPulse, zeroPulse, pulseLook } from './pulse.js';
 import { syllableCount } from './providers/formats/lrc.js';
 import { resolveSections, sectionIndexAt } from './providers/formats/sections.js';
 
@@ -263,6 +264,18 @@ export function inBreathGap(lines, t, lineIdx, minGap = BREATH_GAP) {
   return t >= prev.end && t < line.start;
 }
 
+const PULSE_KEY = 'bar4bar.reactToMusic';
+function loadPulseEnabled() {
+  try {
+    return localStorage.getItem(PULSE_KEY) !== 'off';
+  } catch {
+    return true;
+  }
+}
+
+/** External pulses (relayed to the projector) older than this are ignored. */
+const EXTERNAL_PULSE_TTL_MS = 500;
+
 const SYNC_KEY = 'sl_sync_offset';
 function loadSyncOffset() {
   try {
@@ -312,6 +325,19 @@ export class Display {
     // Display-only; does not change syncOffset / aligner measurements.
     this.singerLead = loadSingerLead();
     this.focusMode = false;
+    // Music-reactive light (see pulse.js). The smoothed pulse drives the
+    // background; pulseTarget is the raw per-frame value the projector mirrors.
+    this.pulseEnabled = loadPulseEnabled();
+    this.pulse = zeroPulse();
+    this.pulseTarget = zeroPulse();
+    this._pulseFeed = null;
+    this._audioPulse = null;
+    this._audioPulseRate = 0;
+    this._externalPulse = null;
+    this._externalPulseAt = 0;
+    this._pulseT = null;
+    this._lastBgTime = null;
+    this._drift = 0;
     try {
       this._reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     } catch {
@@ -321,6 +347,61 @@ export class Display {
     window.addEventListener('resize', this._onResize);
     this._resize();
     if (loadFocusMode()) this.setFocusMode(true);
+  }
+
+  /** `feed()` returns the newest audio `{ samples, sampleRate }`, or null. */
+  setPulseFeed(feed) {
+    this._pulseFeed = typeof feed === 'function' ? feed : null;
+  }
+
+  /** Projector/overlay: use the main window's pulse instead of computing one. */
+  setExternalPulse(p) {
+    if (!p) return;
+    this._externalPulse = p;
+    this._externalPulseAt = performance.now();
+  }
+
+  setPulseEnabled(on, { persist = true } = {}) {
+    this.pulseEnabled = !!on;
+    if (persist) {
+      try {
+        localStorage.setItem(PULSE_KEY, this.pulseEnabled ? 'on' : 'off');
+      } catch {
+        /* ignore */
+      }
+    }
+    return this.pulseEnabled;
+  }
+
+  _readAudioPulse(dt) {
+    let f = null;
+    try {
+      f = this._pulseFeed?.();
+    } catch {
+      f = null;
+    }
+    if (!f?.samples || !f.sampleRate) return null;
+    if (!this._audioPulse || this._audioPulseRate !== f.sampleRate) {
+      this._audioPulse = createAudioPulse({ sampleRate: f.sampleRate });
+      this._audioPulseRate = f.sampleRate;
+    }
+    return this._audioPulse.process(f.samples, dt);
+  }
+
+  _updatePulse(dt) {
+    let target;
+    if (!this.pulseEnabled || this._reduceMotion) {
+      target = zeroPulse('off');
+    } else if (this._externalPulse && performance.now() - this._externalPulseAt < EXTERNAL_PULSE_TTL_MS) {
+      target = this._externalPulse;
+    } else {
+      const playing = !!this.clock?.isPlaying?.();
+      const lyrics = this._pulseT != null ? lyricPulse(this.lines, this._pulseT) : null;
+      target = choosePulse({ audio: this._readAudioPulse(dt), lyrics, playing });
+    }
+    this.pulseTarget = target;
+    this.pulse = smoothPulse(this.pulse, target, dt);
+    return this.pulse;
   }
 
   setSingerLead(sec, { persist = true } = {}) {
@@ -959,6 +1040,7 @@ export class Display {
   }
 
   _frame(rafTime) {
+    this._pulseT = null; // set below once we know where the song is
     // Menu is up — don't follow a leftover timeline or resurrect stage overlays.
     if (this.stage?.dataset?.mode === 'setup') {
       this._drawBg(rafTime / 1000, 0);
@@ -980,6 +1062,8 @@ export class Display {
     const tAudio = this.clock.now() + this.syncOffset;
     const lead = this._reduceMotion ? 0 : this.singerLead || 0;
     const t = tAudio + lead;
+    // The light follows the sound itself, not the singer-lead cue.
+    this._pulseT = tAudio;
 
     // The rail tracks true playback position, not the singer-lead cue time —
     // it answers "where am I in the song", not "when should I come in".
@@ -1073,11 +1157,17 @@ export class Display {
     this._drawBg(rafTime / 1000, prog);
   }
 
-  // Ambient album-art glow: slow-drifting radial blobs in the palette colors.
+  // Ambient album-art glow: slow-drifting radial blobs in the palette colors,
+  // breathing with the music, plus light around the screen edges on the beat.
   _drawBg(time, prog) {
+    const dt = this._lastBgTime == null ? 0 : Math.max(0, time - this._lastBgTime);
+    this._lastBgTime = time;
+    const look = pulseLook(this._updatePulse(dt));
+    // Accumulate drift so a change in speed never jumps the blobs.
+    this._drift += Math.min(dt, 0.25) * 0.55 * look.driftRate;
     const W = window.innerWidth;
     const H = window.innerHeight;
-    const st = time * 0.55; // calm drift
+    const st = this._drift; // calm drift
     const bx = this.bx;
     bx.clearRect(0, 0, W, H);
     bx.fillStyle = '#0b0908';
@@ -1087,12 +1177,35 @@ export class Display {
       const ph = st * (0.12 + i * 0.05) + i * 2.1 + prog * 3;
       const x = W * (0.5 + 0.32 * Math.sin(ph));
       const y = H * (0.5 + 0.3 * Math.cos(ph * 0.8 + i));
-      const r = Math.min(W, H) * (0.55 + 0.12 * Math.sin(st * 0.5 + i));
+      const r = Math.min(W, H) * (0.55 + 0.12 * Math.sin(st * 0.5 + i)) * look.blobScale;
       const g = bx.createRadialGradient(x, y, 0, x, y, r);
-      g.addColorStop(0, `rgba(${c[0]},${c[1]},${c[2]},0.45)`);
+      g.addColorStop(0, `rgba(${c[0]},${c[1]},${c[2]},${look.blobAlpha.toFixed(3)})`);
       g.addColorStop(1, `rgba(${c[0]},${c[1]},${c[2]},0)`);
       bx.fillStyle = g;
       bx.fillRect(0, 0, W, H);
     }
+    if (look.edgeAlpha > 0.004) this._drawEdgeLight(W, H, look);
+  }
+
+  // Light around the screen edges in the album's colors: top and bottom in the
+  // first color, the sides in the second. Additive, so it glows over the blobs.
+  _drawEdgeLight(W, H, look) {
+    const bx = this.bx;
+    const depth = Math.min(W, H) * look.edgeWidth;
+    const [a, b] = [this.palette[0], this.palette[1] || this.palette[0]];
+    const edge = (x0, y0, x1, y1, c, rx, ry, rw, rh) => {
+      const g = bx.createLinearGradient(x0, y0, x1, y1);
+      g.addColorStop(0, `rgba(${c[0]},${c[1]},${c[2]},${look.edgeAlpha.toFixed(3)})`);
+      g.addColorStop(1, `rgba(${c[0]},${c[1]},${c[2]},0)`);
+      bx.fillStyle = g;
+      bx.fillRect(rx, ry, rw, rh);
+    };
+    bx.save();
+    bx.globalCompositeOperation = 'lighter';
+    edge(0, 0, 0, depth, a, 0, 0, W, depth);
+    edge(0, H, 0, H - depth, a, 0, H - depth, W, depth);
+    edge(0, 0, depth, 0, b, 0, 0, depth, H);
+    edge(W, 0, W - depth, 0, b, W - depth, 0, depth, H);
+    bx.restore();
   }
 }
