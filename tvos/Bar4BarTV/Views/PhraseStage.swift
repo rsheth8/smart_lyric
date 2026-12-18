@@ -35,6 +35,13 @@ struct PhraseStage: View {
           letters: InstallationForms.initials(music.nowPlaying?.title ?? "BAR FOR BAR"),
           cheer: session.audienceAccent.amount(at: Date().timeIntervalSinceReferenceDate),
           artworkAccent: session.accent.accent)
+        // Winter outside, warmth inside: the room glows warmer in a chorus.
+        WinterAtmosphere(
+          t: Date().timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: 100_000),
+          warmth: (state.kind == .chorus || state.kind == .finale) ? 1 : 0,
+          snow: session.intensity == .focus ? 0.5 : 1,
+          aurora: session.intensity == .focus ? 0.4 : 1,
+          reduceMotion: reduceMotion)
         if state.ending {
           songSummaryOverlay(sungCount: runtime.totalSung, totalLines: lines.count)
         } else if gap.instrumental, let eta = gap.nextVocalIn, eta > 8 {
@@ -314,6 +321,26 @@ struct PhraseStage: View {
         }
         .foregroundStyle(Tokens.Glass.legend.opacity(0.6))
         .opacity(labelAlpha)
+        // Frosted countdown ring: drains toward the next vocal so the room
+        // knows exactly when to come back in.
+        if eta <= 30 {
+          let secs = Int(ceil(eta))
+          ZStack {
+            Circle().stroke(Tokens.text1.opacity(0.10), lineWidth: 4)
+            Circle()
+              .trim(from: 0, to: max(0.001, min(1, eta / 30)))
+              .stroke(session.accent.accent, style: StrokeStyle(lineWidth: 4, lineCap: .round))
+              .rotationEffect(.degrees(-90))
+              .shadow(color: session.accent.accent.opacity(0.6), radius: 10)
+            Text("\(secs)")
+              .font(Tokens.editorial(64))
+              .foregroundStyle(Tokens.ink)
+              .monospacedDigit()
+              .contentTransition(.numericText(countsDown: true))
+          }
+          .frame(width: 150, height: 150)
+          .animation(.smooth(duration: 0.35), value: secs)
+        }
         if lines.indices.contains(nextIdx) {
           Text(lines[nextIdx].text)
             .font(Tokens.lyric(52))

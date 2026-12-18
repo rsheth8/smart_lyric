@@ -613,6 +613,8 @@ struct LyricLineView: View {
   var estimatedWords: Set<Int> = []
   var hiddenWords: Set<Int> = []
   var renderMode: WordRenderMode = .wipe
+  @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
+  private var reduceMotion: Bool { systemReduceMotion || DemoLaunch.reduceMotion }
 
   var body: some View {
     VStack(spacing: aidText == nil ? 0 : 8) {
@@ -643,6 +645,10 @@ struct LyricLineView: View {
                 expressiveScale: expressiveScale,
                 renderMode: renderMode
               )
+              // The first word, and any word due within a quarter second,
+              // is on screen at once: the entrance never hides a sung word.
+              .modifier(FrostEntrance(index: index,
+                enabled: !reduceMotion && index > 0 && word.start > t + 0.25))
             } else {
               // Off-axis lines do not need a per-word overlay, animated mask,
               // glow and scale. Keeping only their glyphs dramatically lowers
@@ -784,9 +790,9 @@ struct WordWipeView: View {
     )
     let baseHeat: Double = {
       switch phase {
-      case .leadin, .upcoming: return 0.32
+      case .leadin, .upcoming: return 0.50
       case .current: return held ? 1.0 : 0.90 + 0.10 * rawWipe
-      case .sung:    return 0.58
+      case .sung:    return 0.68
       }
     }()
     let heat = estimated ? baseHeat * 0.90 : baseHeat
@@ -794,6 +800,9 @@ struct WordWipeView: View {
     let wordScale: CGFloat = phase == .current
         ? 1.0 + 0.07 * CGFloat(sin(rawWipe * .pi))
         : 1.0
+    // Afterglow: a sung word cools from neon back to cream over ~0.6 s, so
+    // the line leaves a short icy trail behind the voice.
+    let afterglow = phase == .sung && !reduceMotion ? max(0, 1 - (t - word.end) / 0.6) : 0
     ZStack(alignment: .bottom) {
       glyphs
         .foregroundStyle(Tokens.ink.opacity(heat))
@@ -801,6 +810,13 @@ struct WordWipeView: View {
           if phase == .current {
             glyphs.foregroundStyle(fill.opacity(estimated ? 0.70 : 1))
               .mask(alignment: .leading) { wipeMask(rawWipe) }
+              // Neon: a tight core glow and a wide halo, like the icy script
+              // on the party signs.
+              .shadow(color: fill.opacity(reduceMotion ? 0 : 0.75), radius: 6)
+              .shadow(color: fill.opacity(reduceMotion ? 0 : 0.45), radius: 22)
+          } else if afterglow > 0.01 {
+            glyphs.foregroundStyle(fill.opacity(0.85 * afterglow))
+              .shadow(color: fill.opacity(0.4 * afterglow), radius: 14)
           }
         }
       if held && !estimated {
@@ -812,6 +828,7 @@ struct WordWipeView: View {
       }
     }
     .scaleEffect(wordScale)
+    .offset(y: phase == .current && !reduceMotion ? -5 * CGFloat(sin(rawWipe * .pi)) : 0)
     .transaction { $0.animation = nil }
     .accessibilityElement(children: .ignore)
     .accessibilityLabel(word.text)
