@@ -212,7 +212,8 @@ final class LyricsSession: ObservableObject {
     accent = .brand
     accentTask = Task { [weak self] in
       let color: RGB?
-      if let dominant = track.dominantColor { color = dominant }
+      if !Tokens.accentFollowsArtwork { color = nil }
+      else if let dominant = track.dominantColor { color = dominant }
       else if let url = track.artworkURL { color = await ArtworkAccent.dominantColor(of: url) }
       else { color = nil }
       guard let self, self.loadID == id, !Task.isCancelled else { return }

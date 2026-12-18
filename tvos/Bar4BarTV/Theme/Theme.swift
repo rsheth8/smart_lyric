@@ -7,24 +7,29 @@ enum Tokens {
 
   // MARK: - Brand
 
-  /// The editorial room uses one strong accent at a time. Violet is reserved
-  /// for supporting details rather than becoming a full-screen light wash.
-  static let accentStatic = Color(hex: 0xEF684B)
-  static let accentSoft = Color(hex: 0xF29B82)
-  /// Text ON an accent fill — near-white for legibility on violet.
-  static let accentInk = Color(hex: 0x100F15)
-  static let ember = Color(hex: 0xEF684B)
+  /// Holiday Spirits winter theme: icy blue outside, warm amber inside.
+  /// Icy cyan is the one strong accent (focus, the sung word); warm orange is
+  /// kept for small moments of hospitality (the room's lines, counts, badges).
+  /// Palette from the party lookbook: navy #071D35, cyan #38CBEA, cream #FFF0D5,
+  /// orange #F49A37.
+  static let accentStatic = Color(hex: 0x38CBEA)
+  static let accentSoft = Color(hex: 0x9FE6F6)
+  /// Text ON an accent fill: midnight navy for legibility on cyan.
+  static let accentInk = Color(hex: 0x071D35)
+  static let ember = Color(hex: 0xF49A37)
+  /// Artwork no longer tints the accent: every song stays in the party palette.
+  static let accentFollowsArtwork = false
 
   // MARK: - Surfaces (elevation: 0 = the room, 3 = closest to you)
 
-  static let surface0 = Color(hex: 0x100F15)
+  static let surface0 = Color(hex: 0x061529)
   static let surface1 = Color.white.opacity(0.040)
   static let surface2 = Color.white.opacity(0.075)
   static let surface3 = Color.white.opacity(0.12)
   /// Opaque variants — for anything sitting over a blur/material.
-  static let surfaceSolid1 = Color(hex: 0x19121F)
-  static let surfaceSolid2 = Color(hex: 0x251B2C)
-  static let scrim = Color(hex: 0x100F15).opacity(0.84)
+  static let surfaceSolid1 = Color(hex: 0x0B2241)
+  static let surfaceSolid2 = Color(hex: 0x123057)
+  static let scrim = Color(hex: 0x061529).opacity(0.84)
 
   // MARK: - Hairlines
 
@@ -34,10 +39,10 @@ enum Tokens {
 
   // MARK: - Text
 
-  static let ink = Color(hex: 0xF2EBDD)
-  static let text1 = Color(hex: 0xF2EBDD)
-  static let text2 = Color(hex: 0xF2EBDD).opacity(0.72)
-  static let text3 = Color(hex: 0xF2EBDD).opacity(0.55)
+  static let ink = Color(hex: 0xFFF0D5)
+  static let text1 = Color(hex: 0xFFF0D5)
+  static let text2 = Color(hex: 0xFFF0D5).opacity(0.72)
+  static let text3 = Color(hex: 0xFFF0D5).opacity(0.55)
 
   // MARK: - Semantic
 
@@ -47,22 +52,22 @@ enum Tokens {
 
   // MARK: - Lyric word states
 
-  static let wordDim = Color(hex: 0xF2EBDD).opacity(0.78)
-  static let wordUpcoming = Color(hex: 0xF2EBDD).opacity(0.86)
+  static let wordDim = Color(hex: 0xFFF0D5).opacity(0.78)
+  static let wordUpcoming = Color(hex: 0xFFF0D5).opacity(0.86)
   /// A word already sung stays full ink — the accent marks the *current* word.
   static let wordSung = text1
 
   // MARK: - Glass (performance stage)
   enum Glass {
-    static let envelope      = Color(hex: 0x100F15)
-    static let fieldFallback = Color(hex: 0x19121F)
-    static let filament      = Color(hex: 0xF2EBDD)
-    static let filamentDim   = Color(hex: 0xF2EBDD).opacity(0.32)
-    static let filamentSung  = Color(hex: 0xF2EBDD).opacity(0.58)
-    static let meter         = Color(hex: 0xD8E77B)
-    static let legend        = Color(hex: 0xF2EBDD).opacity(0.76)
-    static let holdHorizon   = Color(hex: 0xD8E77B)
-    static let spotlight     = Color(hex: 0xB9A1DC)
+    static let envelope      = Color(hex: 0x061529)
+    static let fieldFallback = Color(hex: 0x0B2241)
+    static let filament      = Color(hex: 0xFFF0D5)
+    static let filamentDim   = Color(hex: 0xFFF0D5).opacity(0.32)
+    static let filamentSung  = Color(hex: 0xFFF0D5).opacity(0.58)
+    static let meter         = Color(hex: 0xFFB75E)
+    static let legend        = Color(hex: 0xFFF0D5).opacity(0.76)
+    static let holdHorizon   = Color(hex: 0xFFB75E)
+    static let spotlight     = Color(hex: 0xA9D4F2)
   }
 
   // MARK: - Type (TV density)
@@ -143,8 +148,10 @@ enum Tokens {
 
   // MARK: - Type helpers
 
-  static let lilac = Color(hex: 0xB9A1DC)
-  static let chartreuse = Color(hex: 0xD8E77B)
+  /// Frost: pale icy blue for supporting details (was lilac).
+  static let lilac = Color(hex: 0xA9D4F2)
+  /// Amber: the warm chorus glow (was chartreuse).
+  static let chartreuse = Color(hex: 0xFFB75E)
 
   private static let fontCache = NSCache<NSString, FontBox>()
   private static let fontLock = NSLock()

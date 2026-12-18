@@ -34,8 +34,8 @@ struct ListeningGlass: View {
         // 1. Envelope — near-pure black, cool violet undertone
         let envBrightness = 0.5 + 0.5 * field.envelope
         Color(red: 0x03 / 255.0 * envBrightness,
-              green: 0x01 / 255.0 * envBrightness,
-              blue:  0x08 / 255.0 * envBrightness)
+              green: 0x0C / 255.0 * envBrightness,
+              blue:  0x1C / 255.0 * envBrightness)
 
         // 2. Field ambient — hot radial bloom driven by artwork color; concert-bright
         RadialGradient(
@@ -89,7 +89,8 @@ struct ListeningGlass: View {
                 blue:  built.glow.b + (built.accent.b - built.glow.b) * mix
               )
             }
-            return Color(red: mix * 0.545, green: (1 - mix) * 0.929 + mix * 0.361, blue: (1 - mix) * 1.000 + mix * 0.965)
+            // Icy cyan low bands warming to orange at the top.
+            return Color(red: 0.22 + mix * 0.74, green: 0.80 - mix * 0.20, blue: 0.92 - mix * 0.70)
           }
 
           // Use real FFT bands when analyzer has signal; sine simulation otherwise
@@ -137,7 +138,7 @@ struct ListeningGlass: View {
       }
     }
     .task(id: artworkURL) {
-      guard let url = artworkURL else { dominant = nil; return }
+      guard Tokens.accentFollowsArtwork, let url = artworkURL else { dominant = nil; return }
       if let rgb = await ArtworkAccent.dominantColor(of: url) {
         dominant = (r: rgb.r, g: rgb.g, b: rgb.b)
       } else {

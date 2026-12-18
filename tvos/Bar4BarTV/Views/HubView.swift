@@ -61,7 +61,7 @@ struct HubView: View {
       focus = .demoTile
     }
     .task(id: music.nowPlaying?.artworkURL) {
-      guard let url = music.nowPlaying?.artworkURL else { dominant = nil; return }
+      guard Tokens.accentFollowsArtwork, let url = music.nowPlaying?.artworkURL else { dominant = nil; return }
       dominant = await ArtworkAccent.dominantColor(of: url)
     }
   }
@@ -231,6 +231,7 @@ struct HubView: View {
 private struct HubAmbient: View {
   let dominant: RGB?
   @State private var epoch = Date()
+  @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
   var body: some View {
     ZStack {
@@ -247,7 +248,9 @@ private struct HubAmbient: View {
             }(),
             intensity: .live,
             letters: "B4",
-            browsing: true
+            browsing: true,
+            // Icy neon, like the script on the party signs, instead of warm ember.
+            artworkAccent: Tokens.accentStatic.opacity(0.7)
           )
 
           // Per-song color bloom: soft radial pulse driven by artwork accent.
@@ -265,12 +268,14 @@ private struct HubAmbient: View {
             )
           }
 
-          // The typography supplies the identity; lighting follows artwork
-          // gently without simulated particles or competing motion.
+          // Holiday Spirits: snow in the margins and warm lights overhead.
+          // Reduce Motion keeps the lights, steady, and drops the snow.
+          if !reduceMotion { HubSnow(t: t) }
+          HubLights(t: reduceMotion ? 0 : t)
         }
       }
 
-      // Teal floor glow — static gradient, outside the animation loop.
+      // Warm amber floor glow: static gradient, outside the animation loop.
       LinearGradient(
         colors: [.clear, Tokens.Glass.meter.opacity(0.06)],
         startPoint: UnitPoint(x: 0.5, y: 0.6),
@@ -422,50 +427,76 @@ private struct HubSpotlights: View {
   }
 }
 
-// MARK: - Particle field
+// MARK: - Winter atmosphere
 
-/// 90 concert-ember particles rising from the stage floor. Distributed via
-/// golden-ratio Halton sequence for uniform coverage without visible pattern.
-/// Particles fade in off the floor and fade out as they reach the top.
-private struct HubParticles: View {
+/// Holiday Spirits weather: slow snow that keeps to the margins, so the
+/// middle of the screen stays clear for reading.
+private struct HubSnow: View {
   let t: Double
-  let dominant: RGB?
 
   var body: some View {
     Canvas { ctx, sz in
-      let accent = dominant.map { Color(red: $0.r, green: $0.g, blue: $0.b) }
-        ?? Tokens.accentSoft
-
-      for i in 0..<90 {
+      for i in 0..<70 {
         let fi = Double(i)
-        let baseX    = fmod(fi * 0.618033988749895,  1.0)
-        let phase    = fmod(fi * 0.381966011250105,  1.0)
-        let speed    = 0.005 + fmod(fi * 0.127,      1.0) * 0.013
-        let swayAmp  = fmod(fi * 0.293,              1.0) * 0.028
-        let swayFreq = 0.18 + fmod(fi * 0.157,       1.0) * 0.34
-        let radius   = CGFloat(1.2 + fmod(fi * 0.235, 1.0) * 2.8)
-        let baseAlpha = 0.10 + fmod(fi * 0.179,      1.0) * 0.22
+        let baseX    = fmod(fi * 0.618033988749895, 1.0)
+        let phase    = fmod(fi * 0.381966011250105, 1.0)
+        let speed    = 0.010 + fmod(fi * 0.127, 1.0) * 0.016
+        let swayAmp  = 0.006 + fmod(fi * 0.293, 1.0) * 0.012
+        let swayFreq = 0.15 + fmod(fi * 0.157, 1.0) * 0.25
+        let radius   = CGFloat(1.4 + fmod(fi * 0.235, 1.0) * 2.4)
+        let baseAlpha = 0.16 + fmod(fi * 0.179, 1.0) * 0.30
 
-        let yPct = 1.0 - fmod(phase + t * speed, 1.0)
+        let yPct = fmod(phase + t * speed, 1.0)
         let xPct = baseX + swayAmp * sin(t * swayFreq + phase * .pi * 2)
+        // Edges carry the snow; the centre gets a faint dusting.
+        let edgeness = min(1, abs(xPct - 0.5) * 2.4)
+        let fade = min(1.0, yPct * 10) * min(1.0, (1.0 - yPct) * 6)
+        let alpha = baseAlpha * fade * (0.18 + 0.82 * edgeness * edgeness)
 
-        // Fade in from floor, fade out at ceiling — hides the wrap teleport.
-        let fadeIn  = min(1.0, (1.0 - yPct) * 9)
-        let fadeOut = min(1.0, yPct * 9)
-        let alpha   = baseAlpha * fadeIn * fadeOut
-
-        let x = sz.width  * max(0, min(1, xPct))
+        let x = sz.width * max(0, min(1, xPct))
         let y = sz.height * yPct
-
-        let isAccent = i % 8 == 0
-        ctx.fill(
-          Path(ellipseIn: CGRect(x: x - radius, y: y - radius,
-                                 width: radius * 2, height: radius * 2)),
-          with: .color((isAccent ? accent : Tokens.text1).opacity(alpha))
-        )
+        let rect = CGRect(x: x - radius, y: y - radius, width: radius * 2, height: radius * 2)
+        let tone = i % 7 == 0 ? Tokens.accentSoft : Tokens.text1
+        ctx.fill(Path(ellipseIn: rect.insetBy(dx: -radius * 1.6, dy: -radius * 1.6)),
+                 with: .color(tone.opacity(alpha * 0.18)))
+        ctx.fill(Path(ellipseIn: rect), with: .color(tone.opacity(alpha)))
       }
     }
     .frame(maxWidth: .infinity, maxHeight: .infinity)
+    .allowsHitTesting(false)
+    .accessibilityHidden(true)
+  }
+}
+
+/// A short string of tiny warm bulbs along the top edge: the warmth inside.
+private struct HubLights: View {
+  let t: Double
+
+  var body: some View {
+    Canvas { ctx, sz in
+      let count = 15
+      let sag: CGFloat = 26
+      func point(_ u: CGFloat) -> CGPoint {
+        CGPoint(x: sz.width * (0.04 + 0.92 * u), y: 16 + sag * 4 * u * (1 - u))
+      }
+      var wire = Path()
+      wire.move(to: point(0))
+      for step in 1...60 { wire.addLine(to: point(CGFloat(step) / 60)) }
+      ctx.stroke(wire, with: .color(Tokens.text1.opacity(0.10)), lineWidth: 1.2)
+      for i in 0..<count {
+        let u = (CGFloat(i) + 0.5) / CGFloat(count)
+        let p = point(u)
+        let twinkle = 0.78 + 0.22 * sin(t * (0.6 + Double(i % 4) * 0.17) + Double(i) * 1.7)
+        let glow = CGRect(x: p.x - 22, y: p.y - 14, width: 44, height: 44)
+        ctx.fill(Path(ellipseIn: glow), with: .radialGradient(
+          Gradient(colors: [Tokens.ember.opacity(0.30 * twinkle), .clear]),
+          center: CGPoint(x: glow.midX, y: glow.midY), startRadius: 0, endRadius: 22))
+        ctx.fill(Path(ellipseIn: CGRect(x: p.x - 3.5, y: p.y + 2, width: 7, height: 9)),
+                 with: .color(Color(hex: 0xFFD9A0).opacity(0.85 * twinkle)))
+      }
+    }
+    .frame(height: 90)
+    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
     .allowsHitTesting(false)
     .accessibilityHidden(true)
   }

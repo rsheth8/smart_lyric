@@ -46,13 +46,13 @@ struct RoomSleeve: View {
 
   var body: some View {
     ZStack {
-      Color(hex: 0xDA633F)
+      Color(hex: 0xF49A37)
       GeometryReader { geo in
         let w = geo.size.width
         ZStack {
           ForEach(0..<9, id: \.self) { index in
             Circle()
-              .stroke(Color(hex: 0x371F26).opacity(0.83), lineWidth: w * 0.035)
+              .stroke(Color(hex: 0x071D35).opacity(0.83), lineWidth: w * 0.035)
               .frame(width: w * (0.34 + Double(index) * 0.16))
           }
           Circle().fill(Color(hex: 0xF6DCAF)).frame(width: w * 0.1)
