@@ -27,6 +27,28 @@ public enum Estimate {
       .filter { !$0.isEmpty }
   }
 
+  /// Slow sung pace used to bound estimated words on line-only sources.
+  static let slowSyllPerSec = 2.0
+  /// Room for a held final note on top of the slow pace.
+  static let heldTailSeconds = 1.0
+  /// Never squeeze a line's words into less than this.
+  static let minSungSeconds = 3.0
+
+  /// End of the window that estimated words may spread across.
+  ///
+  /// Line-only sources (plain LRC, richsync without `te`) only know when the
+  /// next line starts, so a line before an instrumental break would otherwise
+  /// stretch its words across the whole break and the highlight would crawl far
+  /// behind the singer. This caps the sung window at a generous slow-singing
+  /// pace. It never moves `start` and never extends past `end`; the line itself
+  /// keeps its full `[start, end]` span on stage.
+  public static func sungSpanEnd(tokens: [String], start: Double, end: Double) -> Double {
+    guard !tokens.isEmpty, start.isFinite, end.isFinite, end > start else { return end }
+    let syllables = tokens.reduce(0) { $0 + syllableCount($1) }
+    let sung = max(minSungSeconds, Double(syllables) / slowSyllPerSec + heldTailSeconds)
+    return min(end, start + sung)
+  }
+
   /// Onset-pack words across [start, end) — port of `wordsAcrossSpan`.
   public static func wordsAcrossSpan(tokens: [String], start: Double, end: Double) -> [LyricWord] {
     let span = max(0.001, end - start)

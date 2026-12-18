@@ -33,6 +33,8 @@ public enum YRC {
     }
 
     guard !lines.isEmpty else { return Timeline(lines: [], duration: 0) }
+    // The active-line lookup assumes start order.
+    lines.sort { $0.start < $1.start }
 
 
     return Timeline(lines: lines, duration: lines.last?.end ?? 0, source: "yrc")

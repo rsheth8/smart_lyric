@@ -39,8 +39,11 @@ public enum Richsync {
       if words.isEmpty {
         estimated = true
         let text = (e.x ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
-        words = WordTimingPredictor.shared.wordsAcrossSpan(
-            tokens: Estimate.tokenizeLine(text), start: start, end: end)
+        let tokens = Estimate.tokenizeLine(text)
+        // Without `te` the end is only the next entry's start; cap the sung
+        // spread so words do not crawl across an instrumental break.
+        let sungEnd = e.te == nil ? Estimate.sungSpanEnd(tokens: tokens, start: start, end: end) : end
+        words = WordTimingPredictor.shared.wordsAcrossSpan(tokens: tokens, start: start, end: sungEnd)
       } else {
         for k in 0..<words.count {
           words[k].end = k + 1 < words.count ? words[k + 1].start : end

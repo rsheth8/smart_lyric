@@ -141,8 +141,11 @@ public final class WordTimingPredictor: @unchecked Sendable {
 
         let fracArr = out.fractions
         var fracs   = (0..<n).map { Double(truncating: fracArr[$0]) }
+        // A malformed output (NaN, infinite or negative) would move words
+        // backwards or off the line; fall back to the heuristic instead.
+        guard fracs.allSatisfy({ $0.isFinite && $0 >= 0 }) else { return nil }
         let sum     = fracs.reduce(0, +)
-        guard sum > 0 else { return nil }
+        guard sum > 0, sum.isFinite else { return nil }
         fracs = fracs.map { $0 / sum }
         return fracs
     }

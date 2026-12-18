@@ -22,12 +22,17 @@ public enum LRC {
   }
 
   public static func parse(_ lrc: String, trailingLineSeconds: Double = 4) -> Timeline {
-    let rawLines = parseRawLines(lrc).filter { !$0.text.isEmpty }
+    // Blank `[mm:ss.xx]` rows are kept as boundaries: LRC authors use them to
+    // mark where a vocal ends before an instrumental break.
+    let allRows = parseRawLines(lrc)
+    let rawLines = allRows.filter { !$0.text.isEmpty }
     guard !rawLines.isEmpty else { return Timeline(lines: [], duration: 0) }
 
     var estimated = false
-    let lines: [LyricLine] = rawLines.enumerated().map { i, line in
-      let next = i + 1 < rawLines.count ? rawLines[i + 1] : nil
+    let lines: [LyricLine] = rawLines.map { line in
+      // The next boundary strictly after this start (a sung line or a blank
+      // marker). Rows sharing this start would give a zero-length span.
+      let next = allRows.first { $0.start > line.start }
       let end = next?.start ?? (line.start + trailingLineSeconds)
       let tokens = Estimate.tokenizeLine(line.text)
       let words: [LyricWord]
@@ -42,7 +47,10 @@ public enum LRC {
         }
       } else {
         estimated = true
-        words = WordTimingPredictor.shared.wordsAcrossSpan(tokens: tokens, start: line.start, end: end)
+        // Words start exactly at the line start; their spread is capped so a
+        // line before a long break does not crawl across the whole break.
+        let sungEnd = Estimate.sungSpanEnd(tokens: tokens, start: line.start, end: end)
+        words = WordTimingPredictor.shared.wordsAcrossSpan(tokens: tokens, start: line.start, end: sungEnd)
       }
       return LyricLine(start: line.start, end: end, words: words)
     }
