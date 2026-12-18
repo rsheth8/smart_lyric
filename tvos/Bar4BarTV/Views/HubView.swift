@@ -270,7 +270,7 @@ private struct HubAmbient: View {
 
           // Holiday Spirits: snow in the margins and warm lights overhead.
           // Reduce Motion keeps the lights, steady, and drops the snow.
-          WinterAtmosphere(t: t, aurora: 0.8, reduceMotion: reduceMotion)
+          WinterAtmosphere(t: t, aurora: 0.8, reduceMotion: reduceMotion, lightsOpacity: 0.8, lightsTop: 118)
         }
       }
 

@@ -798,7 +798,7 @@ struct WordWipeView: View {
     let heat = estimated ? baseHeat * 0.90 : baseHeat
     // Bell-curve scale: peaks at mid-wipe (sin peak), snaps back cleanly at word boundaries.
     let wordScale: CGFloat = phase == .current
-        ? 1.0 + 0.07 * CGFloat(sin(rawWipe * .pi))
+        ? 1.0 + 0.035 * CGFloat(sin(rawWipe * .pi))
         : 1.0
     // Afterglow: a sung word cools from neon back to cream over ~0.6 s, so
     // the line leaves a short icy trail behind the voice.

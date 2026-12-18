@@ -102,11 +102,11 @@ struct PosterEnvironment: View {
           color: Tokens.lilac, alpha: browsing ? 0.045 : 0.045 + strength * 0.025, rotation: -12)
       }
       letter(forms, x: x - expansion, y: y + drift, width: width,
-        color: accent, alpha: browsing ? 0.25 : (state.dense ? 0.16 : 0.30 + hookAmount * 0.22) + cheer * 0.09, rotation: -12)
+        color: accent, alpha: browsing ? 0.25 : (state.dense ? 0.10 : 0.18 + hookAmount * 0.14) + cheer * 0.09, rotation: -12)
       letter(forms, x: -size.width * 0.25 - expansion,
         y: size.height * (0.78 - 0.65 * hookAmount) - drift,
         width: size.width * (0.78 + hookAmount * 0.08), color: Tokens.lilac,
-        alpha: state.dense ? 0.09 : 0.20 + hookAmount * 0.20 + strength * 0.025, rotation: 9)
+        alpha: browsing ? 0.20 : (state.dense ? 0.06 : 0.11 + hookAmount * 0.12 + strength * 0.02), rotation: 9)
       if let featuredWord, state.impact > 0, intensity != .focus {
         letter(InstallationForms.outline(featuredWord), x: size.width * 0.58,
           y: size.height * 0.06, width: size.width * 0.30,
