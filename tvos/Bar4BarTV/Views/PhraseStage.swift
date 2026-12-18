@@ -35,13 +35,20 @@ struct PhraseStage: View {
           letters: InstallationForms.initials(music.nowPlaying?.title ?? "BAR FOR BAR"),
           cheer: session.audienceAccent.amount(at: Date().timeIntervalSinceReferenceDate),
           artworkAccent: session.accent.accent)
-        // Winter outside, warmth inside: the room glows warmer in a chorus.
+        // Winter outside, warmth inside: the room glows warmer in a chorus,
+        // and a cheer sends a flurry of snow through the lights.
+        let cheer = session.audienceAccent.amount(at: Date().timeIntervalSinceReferenceDate)
         WinterAtmosphere(
           t: Date().timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: 100_000),
-          warmth: (state.kind == .chorus || state.kind == .finale) ? 1 : 0,
-          snow: session.intensity == .focus ? 0.5 : 1,
+          warmth: max((state.kind == .chorus || state.kind == .finale) ? 1 : 0, cheer),
+          snow: (session.intensity == .focus ? 0.5 : 1) + 0.5 * cheer,
           aurora: session.intensity == .focus ? 0.4 : 1,
           reduceMotion: reduceMotion)
+        // Long instrumental: frost creeps across the glass while nobody is
+        // singing and thaws as the next vocal comes in (gone 2 s before it).
+        if !reduceMotion, gap.instrumental, let eta = gap.nextVocalIn {
+          FrostOverlay(amount: min(0.75, max(0, (eta - 2) / 8)))
+        }
         if state.ending {
           songSummaryOverlay(sungCount: runtime.totalSung, totalLines: lines.count)
         } else if gap.instrumental, let eta = gap.nextVocalIn, eta > 8 {
@@ -58,6 +65,11 @@ struct PhraseStage: View {
       }
 
     }
+    }
+    // Freeze on pause: the screen frosts over, and thaws when play resumes.
+    .overlay {
+      FrostOverlay(amount: music.isPlaying || reduceMotion ? 0 : 1)
+        .animation(.easeInOut(duration: music.isPlaying ? 0.6 : 1.6), value: music.isPlaying)
     }
     .allowsHitTesting(false)
   }

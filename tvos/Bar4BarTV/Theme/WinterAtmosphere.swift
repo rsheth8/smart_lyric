@@ -167,3 +167,158 @@ struct FrostEntrance: ViewModifier {
       }
   }
 }
+
+// MARK: - Frost
+
+/// Window frost that grows in from the screen edges: dendrite ferns plus a
+/// frosted-glass rim, like the frozen window on the Art Deco invitation.
+/// `amount` 0 is clear glass, 1 is frozen over (the middle always stays clear
+/// enough to read). Animatable, so a plain `.animation` can freeze and thaw it.
+struct FrostOverlay: View, Animatable {
+  var amount: Double
+  var animatableData: Double {
+    get { amount }
+    set { amount = newValue }
+  }
+
+  var body: some View {
+    let a = min(1, max(0, amount))
+    Canvas { ctx, sz in
+      guard a > 0.005 else { return }
+      // Frosted rim: pale icy light thickest at the edges.
+      let rim = min(sz.width, sz.height) * (0.10 + 0.22 * a)
+      let ice = Color(hex: 0xDDF4FF)
+      let edges: [(CGRect, UnitPoint, UnitPoint)] = [
+        (CGRect(x: 0, y: 0, width: sz.width, height: rim), .top, .bottom),
+        (CGRect(x: 0, y: sz.height - rim, width: sz.width, height: rim), .bottom, .top),
+        (CGRect(x: 0, y: 0, width: rim, height: sz.height), .leading, .trailing),
+        (CGRect(x: sz.width - rim, y: 0, width: rim, height: sz.height), .trailing, .leading),
+      ]
+      for (rect, from, to) in edges {
+        let start = CGPoint(x: rect.minX + rect.width * from.x, y: rect.minY + rect.height * from.y)
+        let end = CGPoint(x: rect.minX + rect.width * to.x, y: rect.minY + rect.height * to.y)
+        ctx.fill(Path(rect), with: .linearGradient(
+          Gradient(colors: [ice.opacity(0.20 * a), ice.opacity(0)]), startPoint: start, endPoint: end))
+      }
+      // Ferns: each segment appears once the frost front passes its depth.
+      let reach = 0.08 + 0.92 * a
+      let sx = sz.width, sy = sz.height
+      var strong = Path(), fine = Path()
+      for seg in FrostFerns.segments where seg.depth0 < reach {
+        let k = min(1, (reach - seg.depth0) / max(0.0001, seg.depth1 - seg.depth0))
+        let p0 = CGPoint(x: seg.x0 * sx, y: seg.y0 * sy)
+        let p1 = CGPoint(x: (seg.x0 + (seg.x1 - seg.x0) * k) * sx, y: (seg.y0 + (seg.y1 - seg.y0) * k) * sy)
+        if seg.level == 0 { strong.move(to: p0); strong.addLine(to: p1) } else { fine.move(to: p0); fine.addLine(to: p1) }
+      }
+      ctx.stroke(fine, with: .color(ice.opacity(0.30 * a)), lineWidth: 1)
+      ctx.stroke(strong, with: .color(ice.opacity(0.45 * a)), lineWidth: 1.6)
+    }
+    .allowsHitTesting(false)
+    .accessibilityHidden(true)
+    .ignoresSafeArea()
+  }
+}
+
+/// Precomputed frost dendrites in unit coordinates. Built once, deterministic.
+enum FrostFerns {
+  struct Segment {
+    let x0, y0, x1, y1: Double
+    /// How far into the screen (0 = edge, 1 = full reach) the segment starts/ends.
+    let depth0, depth1: Double
+    let level: Int
+  }
+
+  static let segments: [Segment] = build()
+
+  private static func build() -> [Segment] {
+    var rng = SplitMix(seed: 0xF205_7ED)
+    var out: [Segment] = []
+    let aspect = 16.0 / 9.0
+    let maxReach = 0.30 // fraction of the short side the frost reaches at full freeze
+    func depth(_ x: Double, _ y: Double) -> Double {
+      let edge = min(min(x, 1 - x) * aspect, min(y, 1 - y))
+      return min(1, edge / maxReach)
+    }
+    func grow(_ x: Double, _ y: Double, _ angle: Double, _ length: Double, _ level: Int) {
+      guard length > 0.004, level < 3 else { return }
+      let steps = 4
+      var cx = x, cy = y, ang = angle
+      for s in 0..<steps {
+        let l = length / Double(steps)
+        let nx = cx + cos(ang) * l / aspect
+        let ny = cy + sin(ang) * l
+        out.append(Segment(x0: cx, y0: cy, x1: nx, y1: ny, depth0: depth(cx, cy), depth1: max(depth(cx, cy) + 0.001, depth(nx, ny)), level: level))
+        // Side branches at roughly 60 degrees, like an ice crystal.
+        if level < 2 && s < steps - 1 {
+          let side = length * (0.38 - 0.08 * Double(s)) * (0.7 + 0.6 * rng.next())
+          grow(nx, ny, ang + .pi / 3, side, level + 1)
+          grow(nx, ny, ang - .pi / 3, side, level + 1)
+        }
+        cx = nx; cy = ny
+        ang += (rng.next() - 0.5) * 0.35
+      }
+    }
+    let roots = 26
+    for i in 0..<roots {
+      let u = (Double(i) + rng.next() * 0.8) / Double(roots)
+      let len = 0.10 + rng.next() * 0.12
+      let jitter = (rng.next() - 0.5) * 0.7
+      // Distribute around the four edges, pointing inward.
+      switch i % 4 {
+      case 0: grow(u, 0, .pi / 2 + jitter, len, 0)
+      case 1: grow(u, 1, -.pi / 2 + jitter, len, 0)
+      case 2: grow(0, u, 0 + jitter, len, 0)
+      default: grow(1, u, .pi + jitter, len, 0)
+      }
+    }
+    return out
+  }
+
+  private struct SplitMix {
+    var state: UInt64
+    init(seed: UInt64) { state = seed }
+    mutating func next() -> Double {
+      state &+= 0x9E37_79B9_7F4A_7C15
+      var z = state
+      z = (z ^ (z >> 30)) &* 0xBF58_476D_1CE4_E5B9
+      z = (z ^ (z >> 27)) &* 0x94D0_49BB_1331_11EB
+      z ^= z >> 31
+      return Double(z >> 11) / Double(1 << 53)
+    }
+  }
+}
+
+/// Ice glints on a held note: small four-point stars that twinkle along the
+/// part of the word already sung, so a long note looks like it is icing over.
+struct IceGlints: View {
+  let t: Double
+  let progress: Double
+  let width: CGFloat
+  let height: CGFloat
+
+  var body: some View {
+    Canvas { ctx, sz in
+      let lit = max(0, min(1, progress))
+      for i in 0..<7 {
+        let fi = Double(i)
+        let u = fmod(fi * 0.618033988749895 + 0.13, 1.0)
+        guard u <= lit else { continue }
+        let tw = max(0, sin(t * (3.1 + fi * 0.7) + fi * 2.1))
+        guard tw > 0.05 else { continue }
+        let x = sz.width * u
+        let y = sz.height * (0.18 + 0.64 * fmod(fi * 0.381966, 1.0))
+        let r = CGFloat(5 + 7 * tw)
+        var star = Path()
+        star.move(to: CGPoint(x: x, y: y - r)); star.addLine(to: CGPoint(x: x + r * 0.18, y: y - r * 0.18))
+        star.addLine(to: CGPoint(x: x + r, y: y)); star.addLine(to: CGPoint(x: x + r * 0.18, y: y + r * 0.18))
+        star.addLine(to: CGPoint(x: x, y: y + r)); star.addLine(to: CGPoint(x: x - r * 0.18, y: y + r * 0.18))
+        star.addLine(to: CGPoint(x: x - r, y: y)); star.addLine(to: CGPoint(x: x - r * 0.18, y: y - r * 0.18))
+        star.closeSubpath()
+        ctx.fill(star, with: .color(Color.white.opacity(0.85 * tw)))
+      }
+    }
+    .frame(width: width, height: height)
+    .allowsHitTesting(false)
+    .accessibilityHidden(true)
+  }
+}

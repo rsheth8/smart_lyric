@@ -827,6 +827,14 @@ struct WordWipeView: View {
           .offset(y: 5)
       }
     }
+    // Iced out: a held note grows glints of ice along what has been sung.
+    .overlay(alignment: .leading) {
+      if held && phase == .current && !reduceMotion {
+        IceGlints(t: t, progress: rawWipe,
+                  width: PhraseFitting.wordWidth(word.text, size: typeSize),
+                  height: typeSize * 1.1)
+      }
+    }
     .scaleEffect(wordScale)
     .offset(y: phase == .current && !reduceMotion ? -5 * CGFloat(sin(rawWipe * .pi)) : 0)
     .transaction { $0.animation = nil }
