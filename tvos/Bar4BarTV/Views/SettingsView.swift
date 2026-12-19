@@ -27,19 +27,22 @@ struct SettingsView: View {
         VStack(alignment: .leading, spacing: Tokens.Space.s5) {
           header
           HStack(alignment: .top, spacing: Tokens.Space.s5) {
-            stageInvitation.frame(maxWidth: .infinity, alignment: .leading)
-            demoGroup.frame(maxWidth: .infinity)
+            stageInvitation.settingsColumn(alignment: .topLeading)
+            demoGroup.settingsColumn()
           }
+          .fixedSize(horizontal: false, vertical: true)
           sectionTitle("YOUR MUSIC", detail: "Choose where the recording plays.")
           HStack(alignment: .top, spacing: Tokens.Space.s5) {
-            appleMusicGroup.frame(maxWidth: .infinity)
-            if AppConfig.spotifyFollowEnabled { spotifyGroup.frame(maxWidth: .infinity) }
+            appleMusicGroup.settingsColumn()
+            if AppConfig.spotifyFollowEnabled { spotifyGroup.settingsColumn() }
           }
+          .fixedSize(horizontal: false, vertical: true)
           sectionTitle("SINGING TOOLS", detail: "Change the words without leaving the performance.")
           HStack(alignment: .top, spacing: Tokens.Space.s5) {
-            timingGroup.frame(maxWidth: .infinity)
-            lyricsGroup.frame(maxWidth: .infinity)
+            timingGroup.settingsColumn()
+            lyricsGroup.settingsColumn()
           }
+          .fixedSize(horizontal: false, vertical: true)
           #if DEBUG
           logsGroup
           #endif
@@ -330,5 +333,17 @@ struct SettingsView: View {
     case .denied, .restricted: return Tokens.ember
     default: return Tokens.text2
     }
+  }
+}
+
+private extension View {
+  /// One column of a two-column Settings row. Columns are equal height and
+  /// each is a focus section, so Left and Right cross between them from any
+  /// row. Without this, a row lower than the shorter neighbouring column had
+  /// nothing beside it: Right from "Shape the stage" or "Sing mode" did
+  /// nothing, and the demo controls were unreachable from the left column.
+  func settingsColumn(alignment: Alignment = .top) -> some View {
+    frame(maxWidth: .infinity, maxHeight: .infinity, alignment: alignment)
+      .focusSection()
   }
 }

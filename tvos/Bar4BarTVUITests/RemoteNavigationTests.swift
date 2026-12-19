@@ -304,3 +304,81 @@ final class RemoteNavigationTests: XCTestCase {
     add(attachment)
   }
 }
+
+/// Every control on the hub and in Settings has to be reachable with the four
+/// arrows. These caught real dead ends: Up from the hero could not reach
+/// Search or Settings, and Right from the lower left-hand Settings rows
+/// ("Shape the stage", "Sing mode") went nowhere.
+final class RemoteReachabilityTests: XCTestCase {
+  private let remote = XCUIRemote.shared
+
+  private func launch(_ env: [String: String] = [:]) -> XCUIApplication {
+    let app = XCUIApplication()
+    app.launchArguments = ["-bar4bar.stage.setupSeen", "YES"]
+    app.launchEnvironment = env
+    app.launch()
+    return app
+  }
+
+  private func button(_ app: XCUIApplication, startingWith prefix: String) -> XCUIElement {
+    app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", prefix)).firstMatch
+  }
+
+  func testHubHeaderReachableWithUpFromHero() {
+    let app = launch()
+    let stage = app.buttons["Explore the visual stage"]
+    XCTAssertTrue(stage.waitForExistence(timeout: 10))
+    assertFocused(stage)
+    remote.press(.up)
+    assertFocused(app.buttons["Search"])
+    remote.press(.right)
+    assertFocused(app.buttons["Settings"])
+    remote.press(.select)
+    XCTAssertTrue(app.buttons["Shape the stage"].waitForExistence(timeout: 5))
+    remote.press(.menu)
+    assertFocused(app.buttons["Settings"])
+    // And back down into the page from the header.
+    remote.press(.down)
+    let focusedHero = NSPredicate(format: "hasFocus == true AND (label == 'Explore the visual stage' OR label == 'Find a song')")
+    XCTAssertTrue(app.buttons.matching(focusedHero).firstMatch.waitForExistence(timeout: 5), "Down from the header must land on the hero")
+  }
+
+  func testSettingsColumnsCrossFromEveryRow() {
+    let app = launch(["BAR4BAR_ROUTE": "settings"])
+    let shape = app.buttons["Shape the stage"]
+    XCTAssertTrue(shape.waitForExistence(timeout: 10))
+    assertFocused(shape)
+    remote.press(.right)
+    assertFocused(button(app, startingWith: "Open the visual preview"))
+    remote.press(.left)
+    assertFocused(shape)
+    for _ in 0..<6 { remote.press(.down) }
+    assertFocused(button(app, startingWith: "Sing mode"))
+    remote.press(.right)
+    assertFocused(button(app, startingWith: "Language aid"))
+    remote.press(.menu)
+    XCTAssertTrue(app.buttons["Explore the visual stage"].waitForExistence(timeout: 5))
+  }
+
+  func testSearchScopePickerReachableFromField() {
+    let app = launch(["BAR4BAR_ROUTE": "search", "BAR4BAR_BROWSE_FIXTURE": "1"])
+    let first = app.buttons["song-bar4bar-browse-fixture-v1-words"]
+    XCTAssertTrue(first.waitForExistence(timeout: 12))
+    assertFocused(first)
+    remote.press(.up)
+    assertFocused(app.textFields.firstMatch)
+    remote.press(.up)
+    assertFocused(app.buttons["Songs"])
+    remote.press(.right)
+    assertFocused(app.buttons["Albums"])
+    remote.press(.down)
+    XCTAssertFalse(app.buttons["Albums"].hasFocus)
+    remote.press(.menu)
+    XCTAssertTrue(app.buttons["Explore the visual stage"].waitForExistence(timeout: 5))
+  }
+
+  private func assertFocused(_ element: XCUIElement, file: StaticString = #filePath, line: UInt = #line) {
+    let expectation = XCTNSPredicateExpectation(predicate: NSPredicate(format: "hasFocus == true"), object: element)
+    XCTAssertEqual(XCTWaiter.wait(for: [expectation], timeout: 5), .completed, "\(element) not focused", file: file, line: line)
+  }
+}

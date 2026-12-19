@@ -44,6 +44,12 @@ struct PhraseStage: View {
           snow: (session.intensity == .focus ? 0.5 : 1) + 0.5 * cheer,
           aurora: session.intensity == .focus ? 0.4 : 1,
           reduceMotion: reduceMotion)
+        // Edge light: the rim of the screen flicks up on every sung word and
+        // holds through a long note, icy in a verse and warm in a chorus.
+        if !reduceMotion, session.intensity != .focus, lines.indices.contains(activeLi) {
+          EdgeLight(level: EdgeLight.level(words: lines[activeLi].words, t: sample.cue),
+            warmth: (state.kind == .chorus || state.kind == .finale) ? 1 : 0)
+        }
         // Long instrumental: frost creeps across the glass while nobody is
         // singing and thaws as the next vocal comes in (gone 2 s before it).
         if !reduceMotion, gap.instrumental, let eta = gap.nextVocalIn {

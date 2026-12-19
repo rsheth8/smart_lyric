@@ -254,7 +254,9 @@ struct SpotifyPairingView: View {
         .frame(maxWidth: 1100, alignment: .leading)
         .fixedSize(horizontal: false, vertical: true)
       HStack(spacing: Tokens.Space.s3) {
-        Button("Try again") { spotify.startPairing() }
+        // `connect` reuses a saved sign-in when there is one, so a reconnect
+        // that lost a network blip does not force a fresh pairing.
+        Button("Try again") { Task { await spotify.connect() } }
           .buttonStyle(TVPillStyle())
         Button("Back") { path.removeLast() }
           .buttonStyle(TVPillStyle())

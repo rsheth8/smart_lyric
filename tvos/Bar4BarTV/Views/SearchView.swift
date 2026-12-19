@@ -81,6 +81,9 @@ struct SearchView: View {
       Spacer()
       scopePicker
     }
+    // The Songs / Albums picker sits at the far right, so Up from the search
+    // field found nothing above it and Albums could not be reached at all.
+    .focusSection()
   }
 
   private var subtitle: String {

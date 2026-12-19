@@ -65,7 +65,7 @@ final class SpotifyService: ObservableObject {
 
   /// Reconnect silently on launch if a refresh token survived.
   func restore() async {
-    guard pairTask == nil, followTask == nil, state == .disconnected else { return }
+    guard pairTask == nil, followTask == nil, canStartConnecting else { return }
     guard client != nil, let refresh = Keychain.read(Self.refreshKey) else { return }
     let id = lifecycleID
     state = .connecting
@@ -80,9 +80,27 @@ final class SpotifyService: ObservableObject {
   }
 
   func connect() async {
-    guard state == .disconnected else { return }
+    guard canStartConnecting else { return }
+    if case .failed = state {
+      // A failed attempt can leave a finished (or cancelled) task behind, and
+      // `restore` refuses to run while either is set. Without this, a launch
+      // reconnect that lost a network blip could only be retried by pairing
+      // from scratch, even though the saved sign-in was still good.
+      lifecycleID = UUID()
+      pairTask?.cancel(); pairTask = nil
+      followTask?.cancel(); followTask = nil
+    }
     if Keychain.read(Self.refreshKey) != nil { await restore() }
     else { startPairing() }
+  }
+
+  /// Idle or after a failure: both mean nothing is in flight and the viewer
+  /// may try again.
+  private var canStartConnecting: Bool {
+    switch state {
+    case .disconnected, .failed: return true
+    case .pairing, .connecting, .connected: return false
+    }
   }
 
   // MARK: - Pairing
@@ -348,8 +366,11 @@ protocol SpotifyRemoteControlling: AnyObject {
 extension SpotifyService: SpotifyRemoteControlling {
   func remoteTogglePlayPause() async -> String? {
     await sendControl(isPlaying ? .pause : .play) {
-      self.isPlaying.toggle()
-      self.clock?.set(self.clock?.now() ?? 0)
+      if let clock = self.clock {
+        clock.holdingPosition { self.isPlaying.toggle() }
+      } else {
+        self.isPlaying.toggle()
+      }
     }
   }
 
@@ -384,6 +405,21 @@ extension SpotifyService: SpotifyRemoteControlling {
     } catch {
       return (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
     }
+  }
+}
+
+extension StreamingClock {
+  /// Flip the playing flag without moving the playhead.
+  ///
+  /// `position()` reads the flag, so reading it after the flip is wrong both
+  /// ways: on pause it snaps back to the last anchor (which can be seconds old,
+  /// because `observe` leaves the anchor alone inside its deadband), and on
+  /// resume it leaps forward by however long the song sat paused. Read first,
+  /// flip, then re-anchor.
+  func holdingPosition(_ flip: () -> Void) {
+    let held = position()
+    flip()
+    set(held)
   }
 }
 

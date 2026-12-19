@@ -80,6 +80,10 @@ struct HubView: View {
       Button { path.append(Route.settings) } label: { Label("Settings", systemImage: "slider.horizontal.3") }
         .buttonStyle(RoomButtonStyle())
     }
+    // Search and Settings sit at the far right, so pressing Up from the hero
+    // buttons on the left found nothing above them. As a section, the header
+    // catches Up from anywhere on the page.
+    .focusSection()
   }
 
   private var hero: some View {
@@ -99,6 +103,9 @@ struct HubView: View {
         Button("Find a song") { path.append(Route.search) }.buttonStyle(RoomButtonStyle())
       }.padding(.top, 12)
     }.frame(maxWidth: .infinity, alignment: .leading).padding(.vertical, 40)
+    // Full width, so Down from Search or Settings (far right) lands on the
+    // hero buttons instead of skipping past them to the source tiles.
+    .focusSection()
   }
 
   // MARK: - Sources
